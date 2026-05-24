@@ -1,0 +1,45 @@
+# Dependencies
+node_modules
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Next.js
+.next
+out
+build
+
+# Prisma
+/src/generated/prisma
+db/*.db
+db/*.db-journal
+prisma/db/*.db
+prisma/db/*.db-journal
+
+# Node.js installer
+node-installer.msi
+
+# Uploads
+uploads
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Archive files
+*.zip
+*.gz
+
+# Node.js portable
+nodejs
+museum-fire-safety-v4

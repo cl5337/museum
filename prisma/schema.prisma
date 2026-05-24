@@ -1,0 +1,606 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// 第一军团：物理底座与生命线保障组
+// ============================================================
+
+/// 单位基本信息
+model UnitInfo {
+  id              Int      @id @default(autoincrement())
+  unitName        String   @map("unit_name")
+  unitCategory    String   @map("unit_category")          // 博物馆
+  unitAddress     String   @map("unit_address")
+  legalPerson     String   @map("legal_person")           // 法定代表人
+  fireOfficer     String   @map("fire_officer")           // 消防安全管理人
+  fireLevel       String   @default("一级") @map("fire_level") // 消防安全重点单位等级
+  contactPhone    String?  @map("contact_phone")
+  buildings       Building[]
+  fireFacilities  FireFacility[]
+  personnel       Personnel[]
+  trainingRecords TrainingRecord[]
+  drillRecords    DrillRecord[]
+  fireInspections FireInspection[]
+  archiveFiles    ArchiveFile[]
+  fourCapEvals    FourCapabilityEval[]
+  cultureIndices  CultureIndex[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("unit_info")
+}
+
+/// 部门【修改：删除roleDesc，职责移至dept_responsibility】
+model Department {
+  id              Int      @id @default(autoincrement())
+  code            String   @unique @map("dept_code")
+  name            String   @map("dept_name")
+  parentId        Int?     @map("parent_id")
+  parent          Department?  @relation("DeptHierarchy", fields: [parentId], references: [id])
+  children        Department[] @relation("DeptHierarchy")
+  positions       Position[]
+  responsibilities DeptResponsibility[]
+  keyAreas        KeyArea[]
+  personnel       Personnel[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("department")
+}
+
+/// 部门职责【新增：逐条存储+对应岗位名称】
+model DeptResponsibility {
+  id              Int      @id @default(autoincrement())
+  departmentId    Int      @map("dept_id")
+  content         String   @map("content")                // 职责内容
+  positionName    String?  @map("position_name")          // 对应岗位名称
+  sortOrder       Int      @default(0) @map("sort_order")
+  department      Department @relation(fields: [departmentId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("dept_responsibility")
+}
+
+/// 岗位【保留】
+model Position {
+  id            Int      @id @default(autoincrement())
+  departmentId  Int      @map("dept_id")
+  title         String   @map("pos_title")
+  dutyDesc      String?  @map("duty_desc")
+  certRequired  String?  @map("cert_required")
+  clauseIds     String?  @map("clause_ids")
+  department    Department @relation(fields: [departmentId], references: [id])
+  clausePositions ClausePosition[]
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  @@map("position")
+}
+
+/// 消防设施【修改：新增functionalSystem等字段，支撑五大功能体系】
+model FireFacility {
+  id                  Int      @id @default(autoincrement())
+  unitId              Int      @map("unit_id")
+  name                String   @map("facility_name")
+  functionalSystem    String   @map("functional_system")    // 疏散安全/探测报警/自动灭火/防火分隔/消防供电
+  location            String?  @map("location")
+  model               String?  @map("model")
+  status              String   @default("正常") @map("status")
+  hasBackup           Boolean  @default(false) @map("has_backup") // 一用一备
+  backupStatus        String?  @map("backup_status")        // 备用状态
+  lastCheckDate       DateTime? @map("last_check_date")
+  nextCheckDate       DateTime? @map("next_check_date")
+  unit                UnitInfo @relation(fields: [unitId], references: [id])
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  @@map("fire_facility")
+}
+
+/// 建筑【保留】
+model Building {
+  id              Int      @id @default(autoincrement())
+  unitId          Int      @map("unit_id")
+  name            String   @map("building_name")
+  floors          Int      @default(1) @map("floors")
+  area            Float    @default(0) @map("area")
+  fireRating      String?  @map("fire_rating")
+  yearBuilt       Int?     @map("year_built")
+  unit            UnitInfo @relation(fields: [unitId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("building")
+}
+
+/// 人员【保留】
+model Personnel {
+  id                    Int      @id @default(autoincrement())
+  unitId                Int      @map("unit_id")
+  departmentId          Int?     @map("department_id")
+  name                  String   @map("name")
+  position              String?  @map("position")
+  personType            String?  @map("person_type")
+  phone                 String?  @map("phone")
+  isFullTime            Boolean  @default(true) @map("is_full_time")
+  fireTrainingCompleted Boolean  @default(false) @map("fire_training_completed")
+  certType              String?  @map("cert_type")
+  certNo                String?  @map("cert_no")
+  workType              String?  @map("work_type")
+  teamRole              String?  @map("team_role")
+  joinDate              DateTime? @map("join_date")
+  unit                  UnitInfo @relation(fields: [unitId], references: [id])
+  department            Department? @relation(fields: [departmentId], references: [id])
+  trainingRecords       TrainingRecord[]
+  capabilityEvals       CapabilityEval[]
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  @@map("personnel")
+}
+
+// ============================================================
+// 第二军团：智慧大脑与风险阻断组
+// ============================================================
+
+/// 致灾因子【新增：起火源/可燃物/蔓延途径/伤亡陷阱】
+model HazardFactor {
+  id              Int      @id @default(autoincrement())
+  category        String   @map("category")              // 起火源/可燃物/蔓延途径/伤亡陷阱
+  name            String   @map("name")
+  description     String?  @map("description")
+  keyAreaId       Int?     @map("key_area_id")           // 关联重点部位
+  riskLevel       String   @default("中") @map("risk_level") // 高/中/低
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("hazard_factor")
+}
+
+/// 风险耦合事件【新增：致灾因子耦合预警】
+model RiskCoupling {
+  id              Int      @id @default(autoincrement())
+  triggerDate     DateTime @map("trigger_date")
+  factorIds       String   @map("factor_ids")            // 耦合的因子ID列表
+  couplingLevel   String   @map("coupling_level")        // 高耦合/中耦合/低耦合
+  blockCommand    String?  @map("block_command")         // 事故链条阻断指令
+  status          String   @default("预警中") @map("status") // 预警中/已阻断/已解除
+  resolvedDate    DateTime? @map("resolved_date")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("risk_coupling")
+}
+
+/// 应急验证记录【新增：4分钟响应+疏散优先校验】
+model EmergencyVerify {
+  id              Int      @id @default(autoincrement())
+  drillId         Int?     @map("drill_id")              // 关联演练
+  verifyDate      DateTime @map("verify_date")
+  verifyType      String   @map("verify_type")           // 演练验证/实战验证
+  confirmTime     Int?     @map("confirm_time")          // 1分钟确认用时(秒)
+  responseTime    Int?     @map("response_time")         // 3分钟处置用时(秒)
+  evacuationFirst Boolean  @default(false) @map("evacuation_first") // 疏散指令是否优先下发
+  passed          Boolean  @default(false) @map("passed") // 是否通过
+  failReason      String?  @map("fail_reason")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("emergency_verify")
+}
+
+// ============================================================
+// 第三军团：执行引擎与文化土壤组
+// ============================================================
+
+/// 管理模块【新增：年度评估一级目录】
+model ManagementModule {
+  id              Int      @id @default(autoincrement())
+  code            String   @unique @map("module_code")   // M01/M02/M03
+  name            String   @map("module_name")           // 体系建设/火灾预防/应急准备
+  weight          Float    @map("weight")                // 权重：0.3/0.4/0.3
+  sortOrder       Int      @default(0) @map("sort_order")
+  regulations     Regulation[]
+  assessments     AnnualAssessment[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("management_module")
+}
+
+/// 制度【修改：新增moduleId，删除isDualTrack/departmentId】
+model Regulation {
+  id              Int      @id @default(autoincrement())
+  code            String   @unique @map("reg_code")
+  name            String   @map("reg_name")
+  moduleId        Int      @map("module_id")
+  clauseCount     Int?     @map("clause_count")
+  currentVersion  String   @default("1.0") @map("current_version")
+  effectiveDate   DateTime? @map("effective_date")
+  status          String   @default("生效") @map("status")
+  module          ManagementModule @relation(fields: [moduleId], references: [id])
+  procedures      Procedure[]
+  assessmentItems AssessmentRegulationItem[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("regulation")
+}
+
+/// 规程【修改：删除isDualTrack/outsourceStandard/executionMode/fillingMode/serviceProvider】
+model Procedure {
+  id                Int      @id @default(autoincrement())
+  regulationId      Int      @map("reg_id")
+  code              String   @unique @map("proc_code")
+  name              String   @map("proc_name")
+  type              String?  @map("proc_type")           // 管理/巡查/应急/维保/检测/操作
+  applicableStandard String? @map("applicable_standard")
+  currentVersion    String   @default("1.0") @map("current_version")
+  effectiveDate     DateTime? @map("effective_date")
+  status            String   @default("生效") @map("status")
+  regulation        Regulation @relation(fields: [regulationId], references: [id])
+  records           Record[]
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  @@map("procedure")
+}
+
+/// 记录【修改：删除executionMode/fillingMode/serviceProvider】
+model Record {
+  id              Int      @id @default(autoincrement())
+  procedureId     Int      @map("proc_id")
+  code            String   @unique @map("rec_code")
+  name            String   @map("rec_name")
+  applicableStandard String? @map("applicable_standard")
+  reviewDeptId    Int?     @map("review_dept_id")
+  currentVersion  String   @default("1.0") @map("current_version")
+  status          String   @default("生效") @map("status")
+  procedure       Procedure @relation(fields: [procedureId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("record")
+}
+
+/// 版本管理【保留】
+model VersionControl {
+  id            Int      @id @default(autoincrement())
+  docType       String   @map("doc_type")
+  docId         Int      @map("doc_id")
+  versionNo     String   @map("version_no")
+  changeDesc    String?  @map("change_desc")
+  effectiveDate DateTime @map("effective_date")
+  isCurrent     Boolean  @default(false) @map("is_current")
+  operator      String?  @map("operator")
+  createdAt     DateTime @default(now()) @map("created_at")
+  @@map("version_control")
+}
+
+/// 条款岗位关联【保留】
+model ClausePosition {
+  id          Int      @id @default(autoincrement())
+  clauseNo    Int      @map("clause_no")
+  clauseText  String   @map("clause_text")
+  positionId  Int?     @map("position_id")
+  recordId    Int?     @map("record_id")
+  position    Position? @relation(fields: [positionId], references: [id])
+  createdAt   DateTime @default(now()) @map("created_at")
+  @@map("clause_position")
+}
+
+/// 安全文化指数【新增：量化主动安全文化】
+model CultureIndex {
+  id                  Int      @id @default(autoincrement())
+  unitId              Int      @map("unit_id")
+  yearMonth           String   @map("year_month")
+  activeReportRate    Float    @default(0) @map("active_report_rate")    // 主动上报率
+  nonSecSelfCheckRate Float    @default(0) @map("non_sec_self_check_rate") // 非安保自查率
+  violationDeclineRate Float   @default(0) @map("violation_decline_rate") // 违章下降率
+  compositeIndex      Float    @default(0) @map("composite_index")      // 综合指数
+  trend               String?  @map("trend")                  // 上升/持平/下降
+  unit                UnitInfo @relation(fields: [unitId], references: [id])
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  @@map("culture_index")
+}
+
+// ============================================================
+// 重点部位层
+// ============================================================
+
+/// 重点部位【修改：三件套简化+编码修正KA01-KA09】
+model KeyArea {
+  id              Int      @id @default(autoincrement())
+  code            String   @unique @map("area_code")     // KA01-KA09
+  name            String   @map("area_name")
+  fireRiskLevel   String   @map("fire_risk_level")       // 一级/二级
+  responsibleDeptId Int    @map("responsible_dept_id")
+  mgmtReqProcId   Int      @map("mgmt_req_proc_id")      // 三件套1：管理要求规程
+  patrolProcId    Int      @map("patrol_proc_id")        // 三件套2：巡查规程
+  emergencyProcId Int?     @map("emergency_proc_id")     // 三件套3：应急处置规程(可空)
+  threeInOneComplete Boolean @default(true) @map("three_in_one_complete")
+  responsibleDept Department @relation(fields: [responsibleDeptId], references: [id])
+  dailyPatrolItems DailyPatrolItem[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("key_area")
+}
+
+/// 日常巡查项【新增：针对重点部位设定】
+model DailyPatrolItem {
+  id              Int      @id @default(autoincrement())
+  keyAreaId       Int      @map("key_area_id")
+  category        String   @map("category")              // 检查类别
+  content         String   @map("content")               // 检查内容
+  standard        String?  @map("standard")              // 检查标准
+  sortOrder       Int      @default(0) @map("sort_order")
+  keyArea         KeyArea  @relation(fields: [keyAreaId], references: [id])
+  dailyPatrolRecords DailyPatrolRecord[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  @@map("daily_patrol_item")
+}
+
+/// 日常巡查记录【新增】
+model DailyPatrolRecord {
+  id              Int      @id @default(autoincrement())
+  patrolDate      DateTime @map("patrol_date")
+  itemId          Int      @map("item_id")
+  result          String   @map("result")                // 正常/异常
+  hazardDesc      String?  @map("hazard_desc")
+  patrolPerson    String?  @map("patrol_person")
+  item            DailyPatrolItem @relation(fields: [itemId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  @@map("daily_patrol_record")
+}
+
+// ============================================================
+// 检查层
+// ============================================================
+
+/// 月度检查项【新增：多态目标(重点部位/消防设施/部门职责)】
+model MonthlyCheckItem {
+  id              Int      @id @default(autoincrement())
+  targetType      String   @map("target_type")           // key_area/fire_facility/dept_responsibility
+  targetId        Int      @map("target_id")             // 对应目标ID
+  category        String   @map("category")
+  content         String   @map("content")
+  standard        String?  @map("standard")
+  sortOrder       Int      @default(0) @map("sort_order")
+  monthlyInspections MonthlyInspection[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  @@map("monthly_check_item")
+}
+
+/// 月度检查记录【修改：关联checkItemId】
+model MonthlyInspection {
+  id              Int      @id @default(autoincrement())
+  yearMonth       String   @map("year_month")
+  checkItemId     Int      @map("check_item_id")
+  result          String   @map("result")
+  hazardDesc      String?  @map("hazard_desc")
+  rectifyMeasure  String?  @map("rectify_measure")
+  rectifyStatus   String?  @default("待整改") @map("rectify_status")
+  rectifyDeadline DateTime? @map("rectify_deadline")
+  inspector       String?  @map("inspector")
+  inspectDate     DateTime? @map("inspect_date")
+  reviewer        String?  @map("reviewer")
+  reviewDate      DateTime? @map("review_date")
+  closer          String?  @map("closer")
+  closeDate       DateTime? @map("close_date")
+  checkItem       MonthlyCheckItem @relation(fields: [checkItemId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("monthly_inspection")
+}
+
+/// 月度汇总【修改】
+model MonthlySummary {
+  id                  Int      @id @default(autoincrement())
+  yearMonth           String   @unique @map("year_month")
+  totalItems          Int      @default(0) @map("total_items")
+  passItems           Int      @default(0) @map("pass_items")
+  failItems           Int      @default(0) @map("fail_items")
+  rectifiedItems      Int      @default(0) @map("rectified_items")
+  rectifyingItems     Int      @default(0) @map("rectifying_items")
+  passRate            Float    @default(0) @map("pass_rate")
+  rectifyRate         Float    @default(0) @map("rectify_rate")
+  maintenanceRate     Float    @default(0) @map("maintenance_rate")
+  patrolRate          Float    @default(0) @map("patrol_rate")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  @@map("monthly_summary")
+}
+
+// ============================================================
+// 评估层
+// ============================================================
+
+/// 年度评估【修改：管理模块为一级目录】
+model AnnualAssessment {
+  id              Int      @id @default(autoincrement())
+  assessYear      String   @map("assess_year")
+  moduleId        Int      @map("module_id")
+  moduleScore     Float    @default(0) @map("module_score")
+  moduleWeight    Float    @default(0) @map("module_weight")
+  weightedScore   Float    @default(0) @map("weighted_score")
+  totalScore      Float    @default(0) @map("total_score")
+  rating          String?  @map("rating")
+  status          String   @default("草稿") @map("status")
+  module          ManagementModule @relation(fields: [moduleId], references: [id])
+  assessmentItems AssessmentRegulationItem[]
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("annual_assessment")
+}
+
+/// 评估制度项【新增：每个制度履行情况逐项评价】
+model AssessmentRegulationItem {
+  id              Int      @id @default(autoincrement())
+  assessmentId    Int      @map("assessment_id")
+  regulationId    Int      @map("regulation_id")
+  fullScore       Float    @default(0) @map("full_score")
+  score           Float    @default(0) @map("score")
+  evalMethod      String?  @map("eval_method")
+  evalRecord      String?  @map("eval_record")
+  remarks         String?  @map("remarks")
+  assessment      AnnualAssessment @relation(fields: [assessmentId], references: [id])
+  regulation      Regulation @relation(fields: [regulationId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("assessment_regulation_item")
+}
+
+// ============================================================
+// 辅助层
+// ============================================================
+
+/// 培训记录【保留】
+model TrainingRecord {
+  id              Int      @id @default(autoincrement())
+  unitId          Int      @map("unit_id")
+  personnelId     Int?     @map("personnel_id")
+  topic           String   @map("topic")
+  type            String?  @map("type")
+  trainDate       DateTime @map("train_date")
+  duration        Float?   @map("duration")
+  content         String?  @map("content")
+  result          String?  @map("result")
+  unit            UnitInfo @relation(fields: [unitId], references: [id])
+  personnel       Personnel? @relation(fields: [personnelId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("training_record")
+}
+
+/// 演练记录【保留，新增emergencyVerifyId关联】
+model DrillRecord {
+  id                  Int      @id @default(autoincrement())
+  unitId              Int      @map("unit_id")
+  name                String   @map("drill_name")
+  type                String?  @map("drill_type")
+  drillDate           DateTime @map("drill_date")
+  participants        String?  @map("participants")
+  content             String?  @map("content")
+  evalResult          String?  @map("eval_result")
+  improvement         String?  @map("improvement")
+  emergencyVerifyId   Int?     @map("emergency_verify_id")
+  unit                UnitInfo @relation(fields: [unitId], references: [id])
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  @@map("drill_record")
+}
+
+/// 消防监督检查【保留】
+model FireInspection {
+  id              Int      @id @default(autoincrement())
+  unitId          Int      @map("unit_id")
+  inspectOrg      String   @map("inspect_org")
+  inspectDate     DateTime @map("inspect_date")
+  result          String   @map("result")
+  issues          String?  @map("issues")
+  rectifyDeadline DateTime? @map("rectify_deadline")
+  rectifyResult   String?  @map("rectify_result")
+  unit            UnitInfo @relation(fields: [unitId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("fire_inspection")
+}
+
+/// 档案文件【保留】
+model ArchiveFile {
+  id              Int      @id @default(autoincrement())
+  unitId          Int      @map("unit_id")
+  volumeType      String   @map("volume_type")           // 正卷/副卷
+  archiveNo       String   @map("archive_no")
+  archiveName     String   @map("archive_name")
+  fileName        String?  @map("file_name")
+  filePath        String?  @map("file_path")
+  fileType        String?  @map("file_type")
+  fileSize        Int?     @map("file_size")
+  uploadDate      DateTime? @map("upload_date")
+  description     String?  @map("description")
+  archiveDate     DateTime? @map("archive_date")
+  archivedBy      String?  @map("archived_by")
+  unit            UnitInfo @relation(fields: [unitId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("archive_file")
+}
+
+/// 四个能力评估【保留】
+model FourCapabilityEval {
+  id              Int      @id @default(autoincrement())
+  unitId          Int      @map("unit_id")
+  evalDate        DateTime @map("eval_date")
+  cap1Score       Float    @default(0) @map("cap1_score")
+  cap2Score       Float    @default(0) @map("cap2_score")
+  cap3Score       Float    @default(0) @map("cap3_score")
+  cap4Score       Float    @default(0) @map("cap4_score")
+  totalScore      Float    @default(0) @map("total_score")
+  evalResult      String?  @map("eval_result")
+  unit            UnitInfo @relation(fields: [unitId], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("four_capability_eval")
+}
+
+/// 人员能力评估【保留】
+model CapabilityEval {
+  id                  Int      @id @default(autoincrement())
+  personnelId         Int      @map("personnel_id")
+  evalDate            DateTime @map("eval_date")
+  evalType            String   @map("eval_type")
+  cap1Score           Float    @default(0) @map("cap1_score")
+  cap2Score           Float    @default(0) @map("cap2_score")
+  cap3Score           Float    @default(0) @map("cap3_score")
+  cap4Score           Float    @default(0) @map("cap4_score")
+  positionSkillScore  Float    @default(0) @map("position_skill_score")
+  positionSkillDesc   String?  @map("position_skill_desc")
+  totalScore          Float    @default(0) @map("total_score")
+  evalResult          String?  @map("eval_result")
+  deficiency          String?  @map("deficiency")
+  improvementPlan     String?  @map("improvement_plan")
+  nextEvalDate        DateTime? @map("next_eval_date")
+  evaluator           String?  @map("evaluator")
+  personnel           Personnel @relation(fields: [personnelId], references: [id])
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  @@map("capability_eval")
+}
+
+// ============================================================
+// 文件管理层 - 制度表单文件上传下载
+// ============================================================
+
+/// 制度表单文件
+model DocumentFile {
+  id              Int      @id @default(autoincrement())
+  docType         String   @map("doc_type")              // regulation/procedure/record/archive
+  docId           Int?     @map("doc_id")                // 关联的制度/规程/记录ID
+  fileName        String   @map("file_name")             // 原始文件名
+  storedName      String   @map("stored_name")           // 存储文件名(唯一)
+  filePath        String   @map("file_path")             // 存储路径
+  fileType        String   @map("file_type")             // pdf/docx/xlsx等
+  fileSize        Int      @map("file_size")             // 文件大小(字节)
+  mimeType        String?  @map("mime_type")             // MIME类型
+  description     String?  @map("description")           // 文件描述
+  version         String   @default("1.0") @map("version") // 版本号
+  uploadedBy      String?  @map("uploaded_by")           // 上传人
+  uploadDate      DateTime @default(now()) @map("upload_date")
+  downloadCount   Int      @default(0) @map("download_count") // 下载次数
+  status          String   @default("active") @map("status") // active/archived/deleted
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  @@map("document_file")
+}
+
+/// 数据录入记录
+model DataEntryLog {
+  id              Int      @id @default(autoincrement())
+  tableName       String   @map("table_name")            // 操作的表名
+  recordId        Int?     @map("record_id")             // 操作的记录ID
+  action          String   @map("action")                // create/update/delete
+  oldValue        String?  @map("old_value")             // 修改前的值(JSON)
+  newValue        String?  @map("new_value")             // 修改后的值(JSON)
+  operator        String?  @map("operator")              // 操作人
+  operateDate     DateTime @default(now()) @map("operate_date")
+  ipAddress       String?  @map("ip_address")            // IP地址
+  remark          String?  @map("remark")                // 备注
+  createdAt       DateTime @default(now()) @map("created_at")
+  @@map("data_entry_log")
+}
